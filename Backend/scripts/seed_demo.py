@@ -76,9 +76,21 @@ membros = []
 for i, nome in enumerate(NOMES):
     _, m = call("POST", "/members", sec, {
         "fullName": nome, "birthDate": f"{1960 + i * 4}-0{1 + i % 9}-1{i % 9}",
-        "email": f"demo.membro{i + 1}@example.com"})
+        "email": f"demo.membro{i + 1}@example.com",
+        # os 2 primeiros entram hoje (o painel mostra admissões no mês); os demais, em anos anteriores
+        "admissionDate": date.today().isoformat() if i < 2 else f"{2008 + i}-03-15",
+        "admissionWay": "Batismo" if i % 2 == 0 else "Carta de transferência"})
     membros.append(m["id"])
 print(f"{len(membros)} membros criados")
+
+# histórico ministerial: um cargo em exercício e um membro com cargo antigo já encerrado + atual
+call("POST", f"/members/{membros[2]}/role-history", sec,
+     {"role": "Diácono", "startedAt": "2019-03-10"}, critical=False)
+call("POST", f"/members/{membros[3]}/role-history", sec,
+     {"role": "Presbítero", "startedAt": "2012-01-01", "endedAt": "2018-12-31"}, critical=False)
+call("POST", f"/members/{membros[3]}/role-history", sec,
+     {"role": "Pastor auxiliar", "startedAt": "2019-01-01"}, critical=False)
+print("histórico ministerial criado para 2 membros")
 
 # ------------------------------------------------------------------ lançamentos (4 meses)
 for back in (4, 3, 2, 1):
@@ -98,7 +110,7 @@ for back in (4, 3, 2, 1):
             "description": f"Despesa de demonstração {k + 1}"})
 print("lançamentos criados")
 
-# ------------------------------------------------------------------ fechamento dos 2 meses mais antigos
+# ------------------------------------------------------------------ fechamento dos 4 meses anteriores (Filial Teste)
 for back in (4, 3, 2, 1):
     y, mth = month_back(back)
     call("POST", f"/finance/periods/{y}-{mth:02d}/close", tes, critical=False)
