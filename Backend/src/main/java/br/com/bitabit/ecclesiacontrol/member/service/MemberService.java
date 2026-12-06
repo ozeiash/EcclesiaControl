@@ -46,7 +46,7 @@ public class MemberService {
 
         auditService.log(actor, TenantContext.getTenantId(), "CREATE_MEMBER", "Member",
                 saved.getId(), null, forAudit(saved));
-        return mapper.toResponse(saved);
+        return withPortal(mapper.toResponse(saved));
     }
 
     private String normalizeCpf(String cpf) {
@@ -56,7 +56,7 @@ public class MemberService {
 
     @Transactional(readOnly = true)
     public MemberResponse findById(UUID id) {
-        return mapper.toResponse(findEntityOrThrow(id));
+        return withPortal(mapper.toResponse(findEntityOrThrow(id)));
     }
 
     @Transactional(readOnly = true)
@@ -86,7 +86,7 @@ public class MemberService {
 
         auditService.log(actor, TenantContext.getTenantId(), "UPDATE_MEMBER", "Member",
                 saved.getId(), before, forAudit(saved));
-        return mapper.toResponse(saved);
+        return withPortal(mapper.toResponse(saved));
     }
 
     @Transactional
@@ -111,12 +111,17 @@ public class MemberService {
         auditService.log(actor, TenantContext.getTenantId(), "UPDATE_MEMBER_STATUS", "Member",
                 saved.getId(), before, saved.getMembershipStatus());
 
-        return mapper.toResponse(saved);
+        return withPortal(mapper.toResponse(saved));
     }
 
     private Member findEntityOrThrow(UUID id) {
         return memberRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Membro não encontrado"));
+    }
+
+    private MemberResponse withPortal(MemberResponse r) {
+        r.setPortalAccess(portalService.hasActiveAccess(r.getId()));
+        return r;
     }
 
     private MemberResponse forAudit(Member m) {

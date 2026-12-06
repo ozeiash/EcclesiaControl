@@ -1,5 +1,6 @@
 package br.com.bitabit.ecclesiacontrol.member.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Builder;
 import lombok.Data;
 
@@ -45,4 +46,8 @@ public class MemberResponse {
     private String observations;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+
+    /** O membro tem conta do portal ativa? Preenchido só na consulta da ficha e nas respostas de escrita. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Boolean portalAccess;
 }

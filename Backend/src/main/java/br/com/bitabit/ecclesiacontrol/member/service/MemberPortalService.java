@@ -76,8 +76,12 @@ public class MemberPortalService {
             throw new BusinessRuleException("Cadastre um e-mail para o membro antes de liberar o acesso");
         }
         String email = member.getEmail().trim().toLowerCase(Locale.ROOT);
-        if (userRepository.existsByMemberId(memberId)) {
-            throw new BusinessRuleException("Este membro já tem acesso ao portal");
+        var existing = userRepository.findByMemberId(memberId);
+        if (existing.isPresent()) {
+            if (existing.get().getStatus() == User.UserStatus.ACTIVE) {
+                throw new BusinessRuleException("Este membro já tem acesso ao portal");
+            }
+            return reactivate(existing.get(), member, principal);
         }
         if (userRepository.findByEmailIgnoreCase(email).isPresent()) {
             throw new BusinessRuleException("Já existe um usuário com esse e-mail");
@@ -99,6 +103,26 @@ public class MemberPortalService {
         auditService.log(AuditActor.from(principal), member.getTenantId(), "GRANT_PORTAL_ACCESS", "Member",
                 memberId, null, Map.of("userId", user.getId(), "email", email));
         return new PortalAccessResponse(user.getId(), email, temporary);
+    }
+
+    /** Reabre o acesso de quem teve a conta suspensa: mesma conta e mesmo e-mail, nova senha provisória. */
+    private PortalAccessResponse reactivate(User user, Member member, AuthenticatedUser principal) {
+        String temporary = randomPassword(12);
+        user.setPasswordHash(passwordEncoder.encode(temporary));
+        user.setStatus(User.UserStatus.ACTIVE);
+        userRepository.save(user);
+        refreshTokenService.revokeAllForUser(user);   // nenhuma sessão antiga sobrevive à nova senha
+
+        auditService.log(AuditActor.from(principal), member.getTenantId(), "GRANT_PORTAL_ACCESS", "Member",
+                member.getId(), null, Map.of("userId", user.getId(), "email", user.getEmail(), "reactivated", true));
+        return new PortalAccessResponse(user.getId(), user.getEmail(), temporary);
+    }
+
+    /** Conta do portal ativa? Usado pela ficha do membro para mostrar só a ação que se aplica. */
+    @Transactional(readOnly = true)
+    public boolean hasActiveAccess(UUID memberId) {
+        return userRepository.findByMemberId(memberId)
+                .map(u -> u.getStatus() == User.UserStatus.ACTIVE).orElse(false);
     }
 
     @Transactional
