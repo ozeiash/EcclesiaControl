@@ -166,7 +166,8 @@ class MemberRoleHistoryHttpTest extends AbstractIntegrationTest {
 
     private String currentRole(String memberId) throws Exception {
         String body = mvc.perform(get("/members/" + memberId).header("Authorization", secretaryA))
-            .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+                .andExpect(status().isOk()).andReturn().getResponse()
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
         try {
             return JsonPath.read(body, "$.currentRole");
         } catch (PathNotFoundException absent) {   // a API omite campos nulos
