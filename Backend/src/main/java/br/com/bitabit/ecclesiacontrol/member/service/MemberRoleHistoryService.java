@@ -1,5 +1,6 @@
 package br.com.bitabit.ecclesiacontrol.member.service;
 
+import br.com.bitabit.ecclesiacontrol.core.exception.BusinessRuleException;
 import br.com.bitabit.ecclesiacontrol.core.exception.ResourceNotFoundException;
 import br.com.bitabit.ecclesiacontrol.core.service.AuditActor;
 import br.com.bitabit.ecclesiacontrol.core.service.AuditService;
@@ -30,6 +31,7 @@ public class MemberRoleHistoryService {
     @Transactional
     public MemberRoleHistoryResponse addEntry(UUID memberId, MemberRoleHistoryRequest request, AuditActor actor) {
         Member member = findMemberOrThrow(memberId);
+        validateDates(request.getStartedAt(), request.getEndedAt());
 
         MemberRoleHistory entry = MemberRoleHistory.builder()
                 .member(member)
@@ -41,8 +43,10 @@ public class MemberRoleHistoryService {
 
         MemberRoleHistory saved = roleHistoryRepository.save(entry);
 
-        member.setCurrentRole(request.getRole());
-        memberRepository.save(member);
+        // Só um cargo em exercício define o "cargo atual". Lançar um cargo antigo, já encerrado, não o altera.
+        if (saved.getEndedAt() == null) {
+            refreshCurrentRole(member);
+        }
 
         auditService.log(actor, TenantContext.getTenantId(), "ADD_MEMBER_ROLE_HISTORY", "Member",
                 member.getId(), null, toResponse(saved));
@@ -67,13 +71,51 @@ public class MemberRoleHistoryService {
             throw new ResourceNotFoundException("Registro de histórico não pertence a esse membro");
         }
 
-        entry.setEndedAt(endedAt != null ? endedAt : LocalDate.now());
+        if (entry.getEndedAt() != null) {
+            throw new BusinessRuleException("Este cargo já foi encerrado");
+        }
+        LocalDate end = endedAt != null ? endedAt : LocalDate.now();
+        validateDates(entry.getStartedAt(), end);
+
+        entry.setEndedAt(end);
         MemberRoleHistory saved = roleHistoryRepository.save(entry);
+        refreshCurrentRoleAfterClose(member, saved);
 
         auditService.log(actor, TenantContext.getTenantId(), "CLOSE_MEMBER_ROLE_HISTORY", "Member",
                 member.getId(), null, toResponse(saved));
 
         return toResponse(saved);
+    }
+
+    private void validateDates(LocalDate startedAt, LocalDate endedAt) {
+        if (endedAt != null && startedAt != null && endedAt.isBefore(startedAt)) {
+            throw new BusinessRuleException("A data de fim não pode ser anterior à data de início do cargo");
+        }
+    }
+
+    /** O cargo atual passa a ser o cargo em exercício com início mais recente. */
+    private void refreshCurrentRole(Member member) {
+        roleHistoryRepository.findByMemberAndEndedAtIsNullOrderByStartedAtDesc(member).stream().findFirst()
+                .ifPresent(open -> {
+                    member.setCurrentRole(open.getRole());
+                    memberRepository.save(member);
+                });
+    }
+
+    /**
+     * Ao encerrar um cargo: se ainda houver outro em exercício, ele vira o cargo atual; se não houver e o cargo
+     * atual era o que foi encerrado, o campo é limpo. Um texto digitado à mão que não coincide com o cargo
+     * encerrado não é tocado.
+     */
+    private void refreshCurrentRoleAfterClose(Member member, MemberRoleHistory closed) {
+        var open = roleHistoryRepository.findByMemberAndEndedAtIsNullOrderByStartedAtDesc(member);
+        if (!open.isEmpty()) {
+            member.setCurrentRole(open.get(0).getRole());
+            memberRepository.save(member);
+        } else if (closed.getRole() != null && closed.getRole().equalsIgnoreCase(member.getCurrentRole())) {
+            member.setCurrentRole(null);
+            memberRepository.save(member);
+        }
     }
 
     private Member findMemberOrThrow(UUID id) {

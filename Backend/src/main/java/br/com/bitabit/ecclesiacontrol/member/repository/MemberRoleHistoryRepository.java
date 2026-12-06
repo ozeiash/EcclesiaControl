@@ -12,4 +12,7 @@ import java.util.UUID;
 @Repository
 public interface MemberRoleHistoryRepository extends TenantScopedRepository<MemberRoleHistory, UUID> {
     List<MemberRoleHistory> findByMemberOrderByStartedAtDesc(Member member);
+
+    /** Cargos em exercício (sem data de fim), do início mais recente para o mais antigo. */
+    List<MemberRoleHistory> findByMemberAndEndedAtIsNullOrderByStartedAtDesc(Member member);
 }

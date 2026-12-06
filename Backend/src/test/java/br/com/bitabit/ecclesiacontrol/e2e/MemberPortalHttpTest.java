@@ -199,6 +199,39 @@ class MemberPortalHttpTest extends AbstractIntegrationTest {
             .andExpect(status().is4xxClientError());
     }
 
+    @Test
+    void memberRecordReportsWhetherThePortalAccessIsActiveAndRevokedAccessCanBeGrantedAgain() throws Exception {
+        String memberId = createMember(secretaryA, "Maria", "maria@e2e.local", "1990-05-10");
+        mvc.perform(get("/members/" + memberId).header("Authorization", secretaryA))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.portalAccess").value(false));
+
+        String[] first = grant(secretaryA, memberId);
+        mvc.perform(get("/members/" + memberId).header("Authorization", secretaryA))
+            .andExpect(jsonPath("$.portalAccess").value(true));
+
+        mvc.perform(delete("/members/" + memberId + "/portal-access").header("Authorization", secretaryA))
+            .andExpect(status().isNoContent());
+        mvc.perform(get("/members/" + memberId).header("Authorization", secretaryA))
+            .andExpect(jsonPath("$.portalAccess").value(false));
+
+        // "Liberar acesso" volta a funcionar: mesma conta, nova senha provisória, a antiga deixa de valer
+        String[] second = grant(secretaryA, memberId);
+        assertThat(second[0]).isEqualTo(first[0]);
+        assertThat(second[1]).isNotEqualTo(first[1]);
+        mvc.perform(post("/auth/login").contentType(APPLICATION_JSON)
+                .content("{\"email\":\"" + first[0] + "\",\"password\":\"" + first[1] + "\"}"))
+            .andExpect(status().isUnauthorized());
+        loginWith(second);
+        mvc.perform(get("/members/" + memberId).header("Authorization", secretaryA))
+            .andExpect(jsonPath("$.portalAccess").value(true));
+
+        // a senha provisória nunca entra no audit_log
+        Integer leaks = jdbc.queryForObject(
+                "select count(*) from audit_log where old_value::text like ? or new_value::text like ?",
+                Integer.class, "%" + second[1] + "%", "%" + second[1] + "%");
+        assertThat(leaks).isZero();
+    }
+
     // ---------------------------------------------------------------- apoio
 
     private String createMember(String token, String name, String email, String birthDate) throws Exception {
