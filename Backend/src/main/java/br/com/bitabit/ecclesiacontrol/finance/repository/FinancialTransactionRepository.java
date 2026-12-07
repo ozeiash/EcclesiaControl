@@ -43,6 +43,33 @@ public interface FinancialTransactionRepository extends TenantScopedRepository<F
     Page<FinancialTransaction> findByTransactionDateBetween(LocalDate start, LocalDate end, Pageable pageable);
 
     @Query("""
+    select ft from FinancialTransaction ft
+     where ft.type in :types and ft.transactionDate between :start and :end
+    """)
+    Page<FinancialTransaction> search(@Param("types") Collection<TransactionType> types,
+                                      @Param("start") LocalDate start, @Param("end") LocalDate end,
+                                      Pageable pageable);
+
+    @Query("""
+    select ft.type as type, sum(ft.amount) as total, count(ft) as cnt
+      from FinancialTransaction ft
+     where ft.type in :types and ft.transactionDate between :start and :end
+     group by ft.type
+    """)
+    List<PeriodTotalView> searchTotals(@Param("types") Collection<TransactionType> types,
+                                       @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    @Query("""
+    select ft.account.code as code, ft.account.name as name, ft.type as type, sum(ft.amount) as total
+      from FinancialTransaction ft
+     where ft.type in :types and ft.transactionDate between :start and :end
+     group by ft.account.code, ft.account.name, ft.type
+     order by ft.account.code
+    """)
+    List<AccountTotalView> searchTotalsByAccount(@Param("types") Collection<TransactionType> types,
+                                                 @Param("start") LocalDate start, @Param("end") LocalDate end);
+
+    @Query("""
     select ft.type as type, sum(ft.amount) as total
       from FinancialTransaction ft
      where ft.transactionDate between :start and :end
