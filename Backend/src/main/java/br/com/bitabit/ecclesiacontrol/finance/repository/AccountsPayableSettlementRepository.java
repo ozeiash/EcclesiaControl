@@ -28,4 +28,12 @@ public interface AccountsPayableSettlementRepository extends TenantScopedReposit
      where s.accountsPayable.status in :statuses and s.accountsPayable.dueDate <= :limit
     """)
     BigDecimal sumSettled(@Param("statuses") Collection<PayableStatus> statuses, @Param("limit") LocalDate limit);
+
+    @Query("""
+    select coalesce(sum(s.amount), 0) from AccountsPayableSettlement s
+     where s.accountsPayable.status in :statuses
+       and s.accountsPayable.dueDate between :dueFrom and :dueTo
+    """)
+    BigDecimal sumSettledInWindow(@Param("statuses") Collection<PayableStatus> statuses,
+                                  @Param("dueFrom") LocalDate dueFrom, @Param("dueTo") LocalDate dueTo);
 }

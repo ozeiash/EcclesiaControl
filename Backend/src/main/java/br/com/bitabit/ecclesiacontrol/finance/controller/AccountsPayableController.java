@@ -14,12 +14,14 @@ import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Tag(name = "Financeiro: contas a pagar", description = "Obrigações com baixas parciais; cada baixa gera um lançamento e não pode exceder o saldo.")
@@ -53,12 +55,35 @@ public class AccountsPayableController {
     }
 
     @Operation(summary = "Listar contas a pagar",
-            description = "Lista paginada, com filtro opcional por situação. Exige FINANCE_READ.")
+            description = """
+                    Lista paginada. Filtros opcionais e combináveis: `status` e a janela de vencimento \
+                    `dueFrom`/`dueTo` (inclusive). Exige FINANCE_READ.""")
     @GetMapping
     @PreAuthorize("hasAuthority('PERM_FINANCE_READ')")
     public ResponseEntity<Page<AccountsPayableResponse>> findAll(
             @Parameter(description = "Filtra pela situação da conta") @RequestParam(required = false) PayableStatus status,
+            @Parameter(description = "Vencimento a partir de (yyyy-MM-dd)")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueFrom,
+            @Parameter(description = "Vencimento até (yyyy-MM-dd)")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueTo,
             @ParameterObject Pageable pageable) {
-        return ResponseEntity.ok(payableService.findAll(status, pageable));
+        return ResponseEntity.ok(payableService.findAll(status, dueFrom, dueTo, pageable));
+    }
+
+    @Operation(summary = "Totais das contas a pagar na janela de vencimento",
+            description = """
+                    Quantidade, valor total, valor já baixado e saldo a pagar das contas com vencimento entre \
+                    `dueFrom` e `dueTo`. Sem `status`, considera só as contas em aberto (PENDENTE, PARCIAL, \
+                    VENCIDO). Para incluir atrasadas, informe uma data inicial anterior a hoje. Exige FINANCE_READ.""")
+    @GetMapping("/summary")
+    @PreAuthorize("hasAuthority('PERM_FINANCE_READ')")
+    public ResponseEntity<PayablesSummaryResponse> summary(
+            @Parameter(description = "Situação (padrão: PENDENTE, PARCIAL e VENCIDO)")
+            @RequestParam(required = false) PayableStatus status,
+            @Parameter(description = "Vencimento a partir de (yyyy-MM-dd)")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueFrom,
+            @Parameter(description = "Vencimento até (yyyy-MM-dd)")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate dueTo) {
+        return ResponseEntity.ok(payableService.summary(status, dueFrom, dueTo));
     }
 }
